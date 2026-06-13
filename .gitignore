@@ -1,0 +1,23 @@
+# Virtual environment
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Local database (test data)
+akesis_history.db
+
+# Jupyter / notebooks checkpoints
+.ipynb_checkpoints/
+
+# The dataset CSV (large; users can download it themselves)
+Student Depression Dataset.csv
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+mental_health_ai/

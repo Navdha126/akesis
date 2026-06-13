@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Mental Health AI</title>
+
+    <style>
+        body {
+            font-family: Arial;
+            background: #f4f6f9;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            background: white;
+            padding: 25px;
+            margin-top: 40px;
+            width: 400px;
+            border-radius: 12px;
+            box-shadow: 0px 5px 15px rgba(0,0,0,0.1);
+        }
+
+        h2 {
+            text-align: center;
+        }
+
+        label {
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        input {
+            width: 100%;
+            padding: 8px;
+            margin-top: 5px;
+            margin-bottom: 15px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+        }
+
+        input[type=range] {
+            padding: 0;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            background: #4CAF50;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #45a049;
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 10px;
+            text-align: center;
+            font-weight: bold;
+            border-radius: 8px;
+        }
+
+        .low { background: #d4edda; color: #155724; }
+        .moderate { background: #fff3cd; color: #856404; }
+        .high { background: #f8d7da; color: #721c24; }
+
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>Mental Health Predictor</h2>
+
+<label>Meals Today</label>
+<input id="meals" type="number">
+
+<label>Alcohol</label>
+<input id="alcohol" type="number">
+
+<label>Cigarettes</label>
+<input id="cigarettes" type="number">
+
+<label>Sleep Hours</label>
+<input id="sleep" type="number">
+
+<label>Stress: <span id="stress_val">5</span></label>
+<input id="stress" type="range" min="1" max="10" value="5"
+oninput="document.getElementById('stress_val').innerText = this.value">
+
+<label>Social: <span id="social_val">5</span></label>
+<input id="social" type="range" min="1" max="10" value="5"
+oninput="document.getElementById('social_val').innerText = this.value">
+
+<label>How do you feel?</label>
+<input id="text">
+
+<label>Heart Rate</label>
+<input id="hr" type="number">
+
+<label>Anxiety: <span id="anxiety_val">5</span></label>
+<input id="anxiety" type="range" min="1" max="10" value="5"
+oninput="document.getElementById('anxiety_val').innerText = this.value">
+
+<label>Burnout: <span id="burnout_val">5</span></label>
+<input id="burnout" type="range" min="1" max="10" value="5"
+oninput="document.getElementById('burnout_val').innerText = this.value">
+
+<button onclick="predict()">Check Mental Health</button>
+
+<div id="resultBox" class="result"></div>
+
+<div id="barContainer" style="background:#ddd; border-radius:10px; margin-top:10px;">
+    <div id="scoreBar" style="height:20px; width:0%; border-radius:10px;"></div>
+</div>
+
+</div>
+
+<script>
+async function predict() {
+
+    const data = {
+        meals_today: Number(document.getElementById("meals").value),
+        alcohol_today: Number(document.getElementById("alcohol").value),
+        cigarettes_today: Number(document.getElementById("cigarettes").value),
+        sleep_hours: Number(document.getElementById("sleep").value),
+        stress_level: Number(document.getElementById("stress").value),
+        social_rating: Number(document.getElementById("social").value),
+        text: document.getElementById("text").value,
+        heart_rate: Number(document.getElementById("hr").value),
+        anxiety_level: Number(document.getElementById("anxiety").value),
+        burnout_level: Number(document.getElementById("burnout").value)
+    };
+
+    const response = await fetch("http://127.0.0.1:8000/predict-daily", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify(data)
+    });
+
+    const result = await response.json();
+
+    const box = document.getElementById("resultBox");
+
+    // 📝 Show result text
+    box.innerText = `Risk: ${result.risk_level} | Score: ${result.final_score}`;
+
+    // 🎨 Reset + apply color
+    box.className = "result";
+
+    if (result.risk_level === "LOW") {
+        box.classList.add("low");
+    } else if (result.risk_level === "MODERATE") {
+        box.classList.add("moderate");
+    } else {
+        box.classList.add("high");
+    }
+
+    // 📊 SCORE BAR LOGIC (NEW 🔥)
+    const scorePercent = result.final_score * 100;
+    const bar = document.getElementById("scoreBar");
+
+    bar.style.width = scorePercent + "%";
+
+    if (result.risk_level === "LOW") {
+        bar.style.background = "green";
+    } else if (result.risk_level === "MODERATE") {
+        bar.style.background = "orange";
+    } else {
+        bar.style.background = "red";
+    }
+
+    // --- Explainability: top contributing factors ---
+    let factorsHtml = "<div style='margin-top:15px; text-align:left;'><b>What's driving this:</b><ul style='padding-left:18px; margin:6px 0;'>";
+    result.top_factors.forEach(f => {
+        const pct = (f.contribution * 100).toFixed(0);
+        factorsHtml += `<li style='font-weight:normal;'>${f.factor} <span style='color:#888;'>(${pct}%)</span></li>`;
+    });
+    factorsHtml += "</ul></div>";
+
+    // --- Weekly trend sparkline ---
+    let trendHtml = "";
+    if (result.weekly_scores && result.weekly_scores.length > 1) {
+        const scores = result.weekly_scores;
+        const max = Math.max(...scores, 1);
+        let bars = scores.map(s => {
+            const h = Math.round((s / max) * 40) + 2;
+            const color = s < 0.25 ? "green" : s < 0.45 ? "orange" : "red";
+            return `<div style='display:inline-block; width:14px; height:${h}px; background:${color}; margin:0 2px; vertical-align:bottom; border-radius:2px;'></div>`;
+        }).join("");
+        const direction = result.trend > 0.55 ? "↑ worsening" : result.trend < 0.45 ? "↓ improving" : "→ stable";
+        trendHtml = `<div style='margin-top:15px; text-align:left;'><b>Recent trend:</b> ${direction}
+            <div style='margin-top:6px; height:46px;'>${bars}</div></div>`;
+    }
+
+    // Inject below the result box
+    let extra = document.getElementById("extraInfo");
+    if (!extra) {
+        extra = document.createElement("div");
+        extra.id = "extraInfo";
+        document.querySelector(".container").appendChild(extra);
+    }
+    extra.innerHTML = factorsHtml + trendHtml;
+}
+</script>
+
+</body>
+</html>
